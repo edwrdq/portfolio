@@ -1,0 +1,62 @@
+---
+// pixel name heading, drawn at build time as an svg grid (no canvas, no js, works on tor "safest").
+// 5×9 glyphs: rows 0–1 ascender, 2–6 x-height, 7–8 descender.
+interface Props {
+  text?: string;
+  class?: string;
+}
+const { text = "edward quintero", class: cls } = Astro.props;
+
+const G: Record<string, string[]> = {
+  a: ["", "", ".###.", "....#", ".####", "#...#", ".####"],
+  d: ["....#", "....#", ".####", "#...#", "#...#", "#...#", ".####"],
+  e: ["", "", ".###.", "#...#", "#####", "#....", ".###."],
+  i: ["..#..", "", ".##..", "..#..", "..#..", "..#..", ".###."],
+  n: ["", "", "#.##.", "##..#", "#...#", "#...#", "#...#"],
+  o: ["", "", ".###.", "#...#", "#...#", "#...#", ".###."],
+  q: ["", "", ".####", "#...#", "#...#", "#...#", ".####", "....#", "....#"],
+  r: ["", "", "#.##.", "##..#", "#....", "#....", "#...."],
+  t: [".#...", ".#...", "####.", ".#...", ".#...", ".#..#", "..##."],
+  u: ["", "", "#...#", "#...#", "#...#", "#..##", ".##.#"],
+  w: ["", "", "#...#", "#...#", "#.#.#", "#.#.#", ".#.#."],
+};
+
+const cells: { x: number; y: number }[] = [];
+let cx = 0;
+for (const ch of text.toLowerCase()) {
+  if (ch === " ") {
+    cx += 3;
+    continue;
+  }
+  const g = G[ch];
+  if (!g) {
+    cx += 6;
+    continue;
+  }
+  g.forEach((row, y) => [...row].forEach((c, x) => c === "#" && cells.push({ x: cx + x, y })));
+  cx += 6;
+}
+const w = cx - 1;
+const h = 9;
+---
+
+<h1 class:list={["pxname", cls]}>
+  <span class="sr-only">{text}</span>
+  <svg viewBox={`-1 -1 ${w + 2} ${h + 2}`} shape-rendering="crispEdges" aria-hidden="true">
+    {cells.map((c) => <rect x={c.x} y={c.y} width="1" height="1" />)}
+  </svg>
+</h1>
+
+<style>
+  .pxname {
+    margin: 0;
+    font: inherit;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    fill: var(--bone);
+  }
+</style>

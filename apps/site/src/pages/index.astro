@@ -1,57 +1,656 @@
 ---
-import { getIndex } from "../lib/content";
+// home page: identity + live box + nav on the left, the desk of project windows on the right.
+// windows + nav come from src/lab/feeds/windows.yml and src/content/index.yml.
+import { parse } from "yaml";
 import Base from "../layouts/Base.astro";
-import Hero from "../components/Hero.astro";
-import Contact from "../components/Contact.astro";
-import Guestbook from "../components/Guestbook.astro";
 import LiveStats from "../components/LiveStats.astro";
 import NowStrip from "../components/NowStrip.astro";
-import Row from "@edwrdq/ui/Row.astro";
+import Contact from "../components/Contact.astro";
+import Guestbook from "../components/Guestbook.astro";
 import Seam from "@edwrdq/ui/Seam.astro";
-import type { IconName } from "@edwrdq/ui/icons";
+import PixelName from "../lab/PixelName.astro";
+import { getIndex } from "../lib/content";
+import rawWindows from "../lab/feeds/windows.yml?raw";
+import "../lab/silkscreen.css";
 
-const entries = await getIndex();
+type Label = { text: string; conf?: number; x: number; y: number; w: number; h: number; tone?: "acid" | "red" | "blue" };
+type WinCfg = {
+  id: string;
+  section?: string;
+  title?: string;
+  route?: string;
+  image?: string;
+  status?: "live" | "locked";
+  labels?: Label[];
+};
+type Status = "live" | "locked" | "static";
+
+const images = import.meta.glob<string>("../lab/feeds/*.{png,jpg,jpeg,webp,gif}", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+const imageUrl = (file?: string) => (file ? images[`../lab/feeds/${file}`] : undefined);
+
+const index = await getIndex();
+const byId = new Map(index.map((e) => [e.id, e]));
+const cfg = (parse(rawWindows) as WinCfg[]) ?? [];
+
+const windows = cfg.map((w) => {
+  const sec = w.section ? byId.get(w.section) : undefined;
+  const planned = sec?.data.status === "planned";
+  const status: Status = w.status ?? (!sec || planned ? "locked" : "live");
+  const src = imageUrl(w.image);
+  if (w.image && !src) console.warn(`[lab] missing feed image: src/lab/feeds/${w.image}`);
+  return {
+    id: String(w.id).padStart(3, "0"),
+    title: w.title ?? sec?.data.title ?? w.section ?? "???",
+    route: w.route ?? sec?.data.href,
+    src,
+    status,
+    labels: w.labels ?? [],
+  };
+});
+
+// lower nav group: index sections that aren't windows, then on-page / extra pages.
+const inDesk = new Set(cfg.map((w) => w.section));
+const lower: { title: string; href: string; status: Status }[] = [
+  ...index
+    .filter((e) => !inDesk.has(e.id))
+    .map((e) => ({
+      title: e.data.title,
+      href: e.data.href,
+      status: (e.data.status === "planned" ? "locked" : "static") as Status,
+    })),
+  { title: "stats", href: "/stats", status: "static" },
+  { title: "contact", href: "#contact", status: "static" },
+  { title: "guestbook", href: "#guestbook", status: "static" },
+];
+
+// 5 block glyphs per nav item, deterministic per position
+const kinds = ["", "f", "t", "l"];
+const glyph = (i: number) => Array.from({ length: 5 }, (_, k) => kinds[(i * 7 + k * 3 + (i >> 1)) % 4]);
+
+const n = index.length;
 ---
 
 <Base>
-  <Hero>
-    <NowStrip slot="now" />
-    <LiveStats server:defer slot="live">
-      <span slot="fallback" class="label">LIVE — GITHUB</span>
-    </LiveStats>
-  </Hero>
+  <div class="lab gutter">
+    <section class="left" aria-label="intro">
+      <PixelName />
 
-  <nav class="index gutter" aria-label="index">
-    <ol class="rows">
-      {
-        entries.map((e, i) => (
-          <Row
-            n={i + 1}
-            title={e.data.title}
-            desc={e.data.desc}
-            icon={e.data.icon as IconName}
-            href={e.data.href}
-            status={e.data.status}
-          />
-        ))
-      }
-    </ol>
-  </nav>
+      <p class="tag">
+        <span>developer, engineer, founder,</span>
+        <span>student, baker, cook, etc.</span>
+      </p>
+
+      <div class="gh">
+        <div class="now">
+          <span class="label">LIVE — NOW</span>
+          <NowStrip />
+        </div>
+        <LiveStats server:defer>
+          <span slot="fallback" class="label">LIVE — GITHUB</span>
+        </LiveStats>
+      </div>
+
+      <nav id="labnav" aria-label="site">
+        {
+          windows.map((w, i) =>
+            w.route ? (
+              <a href={w.route} class={w.status} data-w={w.id} data-open data-t={w.title}>
+                {w.title}
+                <span class="g" aria-hidden="true">
+                  {glyph(i).map((k) => (
+                    <i class={k} />
+                  ))}
+                </span>
+                {w.status === "locked" && <span class="sr-only"> (not started)</span>}
+              </a>
+            ) : (
+              <span class:list={["a", w.status]} data-w={w.id}>
+                {w.title}
+                <span class="g" aria-hidden="true">
+                  {glyph(i).map((k) => (
+                    <i class={k} />
+                  ))}
+                </span>
+              </span>
+            ),
+          )
+        }
+        <span class="gap" aria-hidden="true"></span>
+        {
+          lower.map((l, i) => (
+            <a href={l.href} class={l.status} data-open={l.href.startsWith("/") ? "" : undefined} data-t={l.title}>
+              {l.title}
+              <span class="g" aria-hidden="true">
+                {glyph(i + windows.length).map((k) => (
+                  <i class={k} />
+                ))}
+              </span>
+            </a>
+          ))
+        }
+      </nav>
+
+      <p class="stamp" aria-hidden="true"><b>●</b> REC &nbsp; CAM 00 — MIA — <span id="clock">--:--:--</span></p>
+    </section>
+
+    <section class="right">
+      <div id="desk" aria-label="project windows">
+        {
+          windows.map((w, i) => {
+            const Tag = w.route ? "a" : "div";
+            return (
+              <Tag
+                class:list={["win", `p${i}`, w.status]}
+                href={w.route}
+                tabindex={w.route ? undefined : 0}
+                data-w={w.id}
+                data-t={w.title}
+                style={`--z:${windows.length - i}`}
+                aria-label={`${w.title}${w.status === "locked" ? " (not started)" : ""}`}
+              >
+                <span class="bar">
+                  <span>(win.{w.id})</span>
+                  <span>{w.title}</span>
+                </span>
+                <span class="feed">
+                  {w.src ? (
+                    <img src={w.src} alt="" width="880" height="440" decoding="async" />
+                  ) : (
+                    <span class="nosig">no signal</span>
+                  )}
+                  {w.labels.map((l) => (
+                    <span
+                      class:list={["det", l.tone ?? "acid"]}
+                      style={`left:${l.x}%;top:${l.y}%;width:${l.w}%;height:${l.h}%`}
+                    >
+                      <span class="dl">
+                        {l.text}
+                        {l.conf != null && ` ${l.conf.toFixed(2)}`}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              </Tag>
+            );
+          })
+        }
+      </div>
+
+      <div class="log">
+        <div class="k"><span>SUBJECT LOG — VISITOR_01</span><b id="dwell">0.0s</b></div>
+        <ul id="log" aria-live="off"></ul>
+        <p class="f">tracking runs in your browser only. nothing is stored or sent.</p>
+      </div>
+    </section>
+  </div>
 
   <Seam class="sec" />
-  <Contact n={entries.length + 1} />
+  <Contact n={n + 1} />
   <Seam class="sec" />
-  <Guestbook n={entries.length + 2} />
+  <Guestbook n={n + 2} />
 </Base>
 
+<script>
+  import "../lab/desk.ts";
+</script>
+
 <style>
-  .index {
-    margin-top: var(--section);
+  .lab {
+    --red: #c4503a;
+    --blue: #3a9ac4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    padding-top: 2rem;
   }
-  .rows {
-    border-bottom: 1px solid var(--seam-soft);
+  @media (min-width: 900px) {
+    .lab {
+      grid-template-columns: 400px minmax(0, 1fr);
+      gap: 3.5rem;
+      padding-top: 3.5rem;
+      align-items: start;
+    }
   }
+
+  /* ---- left ---- */
+  .tag {
+    display: flex;
+    flex-direction: column;
+    margin: 1.1rem 0 1.75rem;
+    font-size: var(--fs-body);
+    line-height: 1.4;
+  }
+  .tag span {
+    background: var(--acid);
+    color: var(--on-acid);
+    padding: 5px 10px;
+    width: calc(29ch + 20px);
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .tag span:last-child {
+    margin-left: min(12ch, calc(100% - 29ch - 20px));
+  }
+
+  .gh {
+    border: 1px solid var(--seam);
+    padding: 1rem;
+    min-height: 9rem;
+  }
+  /* now strip: stays collapsed until /api/now has something to show */
+  .now {
+    display: grid;
+    gap: 0.6rem;
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--seam);
+    color: var(--dim-2);
+  }
+  .now:not(:has(:global([data-now]:not([hidden])))) {
+    display: none;
+  }
+
+  nav {
+    margin-top: 2.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    font-family: "Silkscreen", var(--font-mono);
+  }
+  nav a,
+  nav .a {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.1;
+    text-transform: uppercase;
+    transform-origin: left center;
+    transition: transform 0.18s ease-out;
+  }
+  nav > :nth-child(3n + 2) {
+    margin-left: 3ch;
+  }
+  nav > :nth-child(3n) {
+    margin-left: 7ch;
+  }
+  nav a:hover,
+  nav a:focus-visible,
+  nav :global(.on) {
+    transform: scale(1.6);
+    position: relative;
+    z-index: 2;
+    outline: none;
+  }
+  nav .gap {
+    height: 12px;
+    margin: 0;
+  }
+  .g {
+    display: inline-flex;
+    gap: 3px;
+    color: var(--dim-3);
+  }
+  .live .g {
+    color: var(--acid);
+  }
+  .locked .g {
+    color: var(--red);
+  }
+  .locked {
+    color: var(--dim-1) !important;
+  }
+  .g i {
+    width: 9px;
+    height: 9px;
+    border: 1px solid currentColor;
+    display: block;
+  }
+  .g i.f {
+    background: currentColor;
+  }
+  .g i.t {
+    background: linear-gradient(currentColor 50%, transparent 50%);
+  }
+  .g i.l {
+    background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+  }
+
+  .stamp {
+    margin-top: 1.5rem;
+    font-size: var(--fs-small);
+    color: var(--dim-2);
+  }
+  .stamp b {
+    color: var(--red);
+    font-weight: 400;
+  }
+
+  /* ---- desk ---- */
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    min-width: 0;
+    container-type: inline-size;
+    position: relative;
+  }
+
+  /* ---- page windows (opened by desk.ts) ---- */
+  .right :global(.pwin) {
+    position: absolute;
+    z-index: 1000;
+    width: min(100%, 920px);
+    height: max(560px, calc(100vh - 140px));
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--dim-3);
+  }
+  .right :global(.pwin.top) {
+    border-color: var(--bone);
+  }
+  .right :global(.pwin.dragging iframe) {
+    pointer-events: none;
+  }
+  .right :global(.pbar) {
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 4px 6px 4px 10px;
+    font-size: var(--fs-small);
+    color: var(--dim-2);
+    border-bottom: 1px solid var(--seam);
+    background: var(--surface);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+  }
+  .right :global(.pwin.dragging .pbar) {
+    cursor: grabbing;
+  }
+  .right :global(.pwin.top .pbar) {
+    color: var(--bone);
+  }
+  .right :global(.pl),
+  .right :global(.pr) {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .right :global(.pt) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .right :global(.pb) {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    color: var(--dim-1);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .right :global(.pb:hover) {
+    color: var(--bone);
+    background: var(--seam);
+  }
+  .right :global(.pwin iframe) {
+    flex: 1;
+    width: 100%;
+    border: 0;
+    background: var(--bg);
+    color-scheme: dark;
+  }
+  @media (max-width: 899px) {
+    .right :global(.pwin) {
+      position: fixed;
+      inset: 0 !important;
+      width: auto;
+      height: auto;
+      border: 0;
+    }
+  }
+  :global(html.lab-lock) {
+    overflow: hidden;
+  }
+  #desk {
+    position: relative;
+    /* tall enough for the last window: its top + its height (26cqw image + bar) */
+    height: calc(86cqw + 26px);
+  }
+  .win {
+    position: absolute;
+    width: 52%;
+    display: block;
+    background: var(--surface);
+    border: 1px solid var(--dim-4);
+    cursor: pointer;
+    z-index: var(--z);
+    transition: border-color var(--fast) var(--ease);
+  }
+  /* no js: hover still pulls a window forward */
+  .win:hover,
+  .win:focus-visible {
+    z-index: 99;
+  }
+  .win:focus-visible {
+    outline: 1px solid var(--acid);
+    outline-offset: 3px;
+  }
+  .p0 { left: 0;   top: 0; }
+  .p1 { left: 44%; top: 6cqw; }
+  .p2 { left: 6%;  top: 27cqw; }
+  .p3 { left: 46%; top: 34cqw; }
+  .p4 { left: 2%;  top: 53cqw; }
+  .p5 { left: 42%; top: 60cqw; }
+
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--fs-micro);
+    color: var(--dim-2);
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--seam);
+    background: var(--bg);
+  }
+  .win:global(.focus) {
+    border-color: var(--bone);
+  }
+  .win:global(.focus) .bar {
+    color: var(--bone);
+  }
+  .feed {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 1;
+    overflow: hidden;
+  }
+  .feed img,
+  .feed :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+  }
+  #desk:global(.js) .feed img {
+    visibility: hidden;
+  }
+  .nosig {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--dim-2);
+    font-size: var(--fs-small);
+  }
+
+  /* detection boxes */
+  .det {
+    position: absolute;
+    border: 2px solid var(--c);
+    --c: var(--acid);
+    opacity: 0.45;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .det.red { --c: var(--red); }
+  .det.blue { --c: var(--blue); }
+  .win:global(.focus) .det,
+  #desk:not(:global(.js)) .det {
+    opacity: 1;
+  }
+  .dl {
+    position: absolute;
+    left: -2px;
+    bottom: 100%;
+    background: var(--c);
+    color: var(--on-acid);
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 5px;
+    white-space: nowrap;
+  }
+
+  /* ---- subject log ---- */
+  .log {
+    border: 1px solid var(--seam);
+    padding: 14px 16px;
+    font-size: var(--fs-small);
+    color: var(--dim-2);
+  }
+  .log .k {
+    letter-spacing: var(--track-label);
+    font-size: var(--fs-micro);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .log .k b {
+    color: var(--dim-1);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  #log {
+    height: 216px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  #log :global(li) {
+    padding: 3px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #log :global(li span) {
+    color: var(--text);
+  }
+  #log :global(li:last-child) {
+    color: var(--acid);
+  }
+  .log .f {
+    margin-top: 10px;
+    font-size: var(--fs-micro);
+    color: var(--dim-3);
+  }
+
+  /* ---- narrow: windows step down the page ---- */
+  @media (max-width: 899px) {
+    #desk {
+      height: calc(169cqw + 26px);
+    }
+    .win {
+      width: 78%;
+    }
+    .win:nth-child(odd) { left: 0; }
+    .win:nth-child(even) { left: 22%; }
+    .p0 { top: 0; }
+    .p1 { top: 26cqw; }
+    .p2 { top: 52cqw; }
+    .p3 { top: 78cqw; }
+    .p4 { top: 104cqw; }
+    .p5 { top: 130cqw; }
+  }
+
+  /* ---- wide screens: fill the width, spread the desk out, scale the left column up ---- */
+  @media (min-width: 1400px) {
+    .lab {
+      grid-template-columns: clamp(400px, 25vw, 560px) minmax(0, 1fr);
+      gap: clamp(3.5rem, 4vw, 6rem);
+      padding-top: clamp(3.5rem, 5vw, 6rem);
+    }
+    .tag {
+      font-size: clamp(13px, 0.85vw, 16px);
+    }
+    .gh {
+      padding: 1.25rem;
+    }
+    nav {
+      gap: clamp(14px, 1vw, 20px);
+    }
+    nav a,
+    nav .a {
+      font-size: clamp(14px, 0.95vw, 18px);
+    }
+    .g i {
+      width: clamp(9px, 0.6vw, 12px);
+      height: clamp(9px, 0.6vw, 12px);
+    }
+    .stamp {
+      font-size: var(--fs-body);
+    }
+
+    /* 3 columns × 2 rows, staggered and overlapping */
+    #desk {
+      height: calc(48cqw + 26px);
+    }
+    .win {
+      width: 40%;
+    }
+    .bar {
+      font-size: var(--fs-small);
+      padding: 5px 10px;
+    }
+    .dl {
+      font-size: 12px;
+    }
+    .p0 { left: 0;   top: 0; }
+    .p1 { left: 30%; top: 5cqw; }
+    .p2 { left: 60%; top: 1cqw; }
+    .p3 { left: 4%;  top: 23cqw; }
+    .p4 { left: 33%; top: 28cqw; }
+    .p5 { left: 58%; top: 22cqw; }
+
+    .log {
+      font-size: var(--fs-body);
+      padding: 18px 20px;
+    }
+  }
+
   :global(.sec) {
     margin-block: var(--section) 3rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    nav a,
+    nav .a,
+    .det {
+      transition: none;
+    }
   }
 </style>

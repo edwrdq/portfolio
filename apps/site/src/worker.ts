@@ -14,6 +14,8 @@ function countable(request: Request, res: Response) {
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return false;
   const { pathname } = new URL(request.url);
   if (SKIP.test(pathname) || pathname === "/styleguide" || pathname === "/styleguide/") return false;
+  // pages opened inside a desk window on the home page (same-origin frame) aren't separate visits
+  if (request.headers.get("sec-fetch-dest") === "iframe") return false;
   return !isBot(request);
 }
 

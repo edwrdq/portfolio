@@ -1,0 +1,56 @@
+# /lab desk windows. order here = stacking order + nav order (first = focused on load).
+# the desk has slots for 6 windows (.p0–.p5 in pages/lab.astro); add a slot if you add a 7th.
+#
+#   id      window number shown in the title bar (001, 002, ...)
+#   section index.yml id this window stands for (title + route default from there)
+#   title   optional, overrides the index.yml title
+#   route   optional, overrides the index.yml href. omit both → window isn't a link
+#   image   file in this folder. swap the placeholder png for a real screenshot (2:1, ~880×440)
+#   status  live    = green glyphs, section is up
+#           locked  = red glyphs, not started / not public yet
+#   labels  machine-vision boxes drawn over the feed. x/y/w/h are % of the image.
+#           tone: acid (default) | red | blue
+
+- id: "001"
+  section: indicatoriq
+  image: indicatoriq.png
+  status: live
+  labels:
+    - { text: "signal BUY", conf: 0.87, x: 57, y: 27, w: 25, h: 45 }
+
+- id: "002"
+  section: hlvm
+  image: hlvm.png
+  status: live
+  labels:
+    - { text: "syntax error", conf: 0.91, x: 2, y: 52, w: 57, h: 13, tone: red }
+    - { text: "miracle", conf: 0.33, x: 2, y: 77, w: 42, h: 12 }
+
+- id: "003"
+  section: music
+  image: music.png
+  status: live
+  labels:
+    - { text: "beat drop", conf: 0.88, x: 27, y: 18, w: 32, h: 55 }
+
+- id: "004"
+  section: clothing
+  image: clothing.png
+  status: live
+  labels:
+    - { text: "rick-adjacent", conf: 0.64, x: 28, y: 14, w: 44, h: 72 }
+
+- id: "005"
+  section: garage
+  image: garage.png
+  status: locked
+  labels:
+    - { text: "civic — not acquired yet", conf: 0.12, x: 9, y: 30, w: 82, h: 58, tone: red }
+
+- id: "006"
+  section: play
+  image: play.png
+  status: live
+  labels:
+    - { text: "robot", conf: 0.76, x: 30, y: 27, w: 14, h: 15 }
+    - { text: "robot", conf: 0.71, x: 60, y: 50, w: 14, h: 15, tone: blue }

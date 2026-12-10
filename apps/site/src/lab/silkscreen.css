@@ -1,0 +1,8 @@
+/* silkscreen, self-hosted (sil ofl 1.1, see fonts/OFL.txt). served from our own origin, so it works on tor. */
+@font-face {
+  font-family: "Silkscreen";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/silkscreen-latin-400-normal.woff2") format("woff2");
+}
