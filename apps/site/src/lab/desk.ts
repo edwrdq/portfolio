@@ -180,6 +180,18 @@ function init(desk: HTMLElement) {
   function raise(p: Page) {
     p.el.style.zIndex = String(++pz);
     for (const o of pages) o.el.classList.toggle("top", o === p);
+    syncUrl();
+  }
+  const topPage = () => pages.reduce<Page | null>((a, b) => (!a || +b.el.style.zIndex > +a.el.style.zIndex ? b : a), null);
+  // the address bar follows the front window (?open=/blog/post), so it can be copied and shared as-is
+  const openParam = (path: string) => "?open=" + encodeURIComponent(path).replace(/%2F/gi, "/");
+  function syncUrl() {
+    const top = topPage();
+    const u = new URL(location.href);
+    u.searchParams.delete("open");
+    const rest = u.searchParams.toString();
+    const q = top ? openParam(top.path) + (rest ? "&" + rest : "") : rest ? "?" + rest : "";
+    history.replaceState(history.state, "", u.pathname + q + u.hash);
   }
 
   function openPage(href: string, title: string) {
@@ -243,8 +255,9 @@ function init(desk: HTMLElement) {
     pages.splice(pages.indexOf(p), 1);
     lockScroll();
     log("subject closed", p.path);
-    const next = pages.reduce<Page | null>((a, b) => (!a || +b.el.style.zIndex > +a.el.style.zIndex ? b : a), null);
+    const next = topPage();
     if (next) raise(next);
+    else syncUrl();
   }
 
   function go(p: Page, path: string, push = true) {
@@ -252,6 +265,7 @@ function init(desk: HTMLElement) {
     p.path = path;
     p.ext.href = path;
     p.back.hidden = p.hist.length === 0;
+    syncUrl();
     // replace, so the visitor's back button isn't spent on in-window navigation
     p.frame.contentWindow?.location.replace(path);
     log("subject reading", path);
@@ -324,6 +338,10 @@ function init(desk: HTMLElement) {
     closePage(pages.reduce((a, b) => (+b.el.style.zIndex > +a.el.style.zIndex ? b : a)));
   });
   narrowQ.addEventListener("change", lockScroll);
+
+  // share links: /?open=/blog/post opens that page in a window on arrival
+  const want = new URLSearchParams(location.search).get("open");
+  if (want && /^\/(?!\/)/.test(want)) openPage(want, want.split("/").filter(Boolean).pop() ?? want);
 
   // ---- cctv clock ----
   const ck = document.getElementById("clock");

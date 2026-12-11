@@ -43,6 +43,12 @@ const { Content } = await render(post);
       <h1 class="display title">{title}</h1>
       {subtitle ? <p class="subtitle">{subtitle}</p> : <p class="summary">{summary}</p>}
       {tags.length > 0 && <p class="tags">{tags.map((t) => <span>#{t}</span>)}</p>}
+      <p class="share-row">
+        <button type="button" class="label share" data-share={`/blog/${post.id}`} data-title={title} hidden>
+          SHARE ↗
+        </button>
+        <span class="label share-note" data-share-note aria-live="polite"></span>
+      </p>
     </header>
 
     <div class:list={["reading", st && "has-st"]}>
@@ -118,6 +124,24 @@ const { Content } = await render(post);
     font-size: var(--fs-small);
     font-style: italic;
     line-height: 1.6;
+  }
+  /* share: a link to the home page with this post open in a desk window */
+  .share-row {
+    margin-top: 1.25rem;
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+  }
+  .share {
+    color: var(--dim-1);
+    cursor: pointer;
+    transition: color var(--fast) var(--ease);
+  }
+  .share:hover {
+    color: var(--bone);
+  }
+  .share-note {
+    color: var(--dim-3);
   }
   .tags {
     margin-top: 0.75rem;
@@ -206,3 +230,36 @@ const { Content } = await render(post);
     }
   }
 </style>
+
+<script>
+  // share button: phones get the system share sheet, everything else copies the link.
+  // the link opens the home page with this post in a desk window (see src/lab/desk.ts).
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-share]")) {
+    const note = btn.parentElement!.querySelector<HTMLElement>("[data-share-note]")!;
+    const path = btn.dataset.share!;
+    const url = location.origin + "/?open=" + encodeURIComponent(path).replace(/%2F/gi, "/");
+    btn.hidden = false;
+    let t: number | undefined;
+    const say = (s: string) => {
+      note.textContent = s;
+      clearTimeout(t);
+      t = window.setTimeout(() => (note.textContent = ""), 2500);
+    };
+    btn.addEventListener("click", async () => {
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+        try {
+          await navigator.share({ title: btn.dataset.title, url });
+          return;
+        } catch (e) {
+          if ((e as Error).name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        say("LINK COPIED");
+      } catch {
+        prompt("copy this link:", url);
+      }
+    });
+  }
+</script>
