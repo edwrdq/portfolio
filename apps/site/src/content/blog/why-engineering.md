@@ -4,9 +4,7 @@ date: 2026-12-11
 summary: "The semester just ended, so I have some thoughts (and nowhere else to share them)."
 subtitle: "listened to khel's forever and xaviersobased's Mo Control while writing this. favorite track: a lover's girl — khel"
 soundtrack:
-  # TODO: paste the YouTube video ID for "a lover's girl" below (the 11 characters after v= in the link).
-  # the player stays hidden until a real ID is in.
-  youtubeId: "TODO"
+  youtubeId: "kUBriYMlrBE"
   title: "a lover's girl"
   artist: "khel"
 draftImage:
