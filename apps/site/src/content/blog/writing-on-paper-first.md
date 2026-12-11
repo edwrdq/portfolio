@@ -3,9 +3,7 @@ title: "why i'm gonna start (or started writing) on paper first"
 date: 2026-12-11
 summary: "on my last article, i wrote a draft on paper."
 soundtrack:
-  # TODO: paste the YouTube video ID for "FEAR." below (the 11 characters after v= in the link).
-  # the player stays hidden until a real ID is in.
-  youtubeId: "TODO"
+  youtubeId: "jdbQYDkNjfk"
   title: "FEAR."
   artist: "Kendrick Lamar"
 ---
