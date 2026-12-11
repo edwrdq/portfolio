@@ -5,6 +5,8 @@ import Base from "../../layouts/Base.astro";
 import Label from "@edwrdq/ui/Label.astro";
 import Seam from "@edwrdq/ui/Seam.astro";
 import Comments from "../../components/Comments.astro";
+import Soundtrack from "../../components/Soundtrack.astro";
+import PaperDraft from "../../components/PaperDraft.astro";
 import { getPosts, stamp } from "../../lib/content";
 
 export const getStaticPaths = (async () => {
@@ -22,7 +24,10 @@ interface Props {
 }
 
 const { post, newer, older } = Astro.props;
-const { title, date, summary, tags, draft } = post.data;
+const { title, date, summary, subtitle, tags, draft, soundtrack, draftImage } = post.data;
+// a "TODO" youtube id is a placeholder: no player until the real id is pasted in
+const st = soundtrack && !soundtrack.youtubeId.startsWith("TODO") ? soundtrack : null;
+if (soundtrack && !st && import.meta.env.DEV) console.warn(`[blog] ${post.id}: soundtrack youtubeId is still a placeholder`);
 const { Content } = await render(post);
 ---
 
@@ -36,12 +41,29 @@ const { Content } = await render(post);
         {draft && <span class="sep">[DRAFT]</span>}
       </Label>
       <h1 class="display title">{title}</h1>
-      <p class="summary">{summary}</p>
+      {subtitle ? <p class="subtitle">{subtitle}</p> : <p class="summary">{summary}</p>}
       {tags.length > 0 && <p class="tags">{tags.map((t) => <span>#{t}</span>)}</p>}
     </header>
 
-    <div class="prose body">
-      <Content />
+    <div class:list={["reading", st && "has-st"]}>
+      {
+        st && (
+          <div class="st-slot">
+            <Soundtrack
+              videoId={st.youtubeId}
+              title={st.title}
+              artist={st.artist}
+              start={st.start}
+            />
+          </div>
+        )
+      }
+      <div class="col">
+        <div class="prose body">
+          <Content />
+        </div>
+        {draftImage && <PaperDraft src={draftImage.src} alt={draftImage.alt} caption={draftImage.caption} />}
+      </div>
     </div>
 
     <div class="after">
@@ -89,6 +111,14 @@ const { Content } = await render(post);
     color: var(--dim-1);
     font-size: var(--fs-read);
   }
+  /* quiet caption under the title (e.g. what was playing) */
+  .subtitle {
+    margin-top: 1.5rem;
+    color: var(--dim-2);
+    font-size: var(--fs-small);
+    font-style: italic;
+    line-height: 1.6;
+  }
   .tags {
     margin-top: 0.75rem;
     display: flex;
@@ -97,9 +127,19 @@ const { Content } = await render(post);
     font-size: var(--fs-small);
     color: var(--dim-2);
   }
-  .body {
+  .reading {
     margin-top: clamp(2.5rem, 6vw, 4rem);
+  }
+  .col,
+  .body {
     max-width: 65ch;
+  }
+  /* soundtrack: inline above the text, so it never sits on top of it */
+  .st-slot {
+    max-width: 65ch;
+    padding-bottom: 2rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--seam-soft);
   }
   .after {
     margin-top: var(--section);
@@ -142,9 +182,27 @@ const { Content } = await render(post);
   /* once 65ch fits to the right of the offset line, hang the post there */
   @media (min-width: 1200px) {
     .head,
-    .body,
+    .col,
     .after {
       margin-left: var(--offset);
+    }
+    /* wide: the soundtrack hangs in the empty space left of the text and stays put while you read */
+    .reading.has-st {
+      display: grid;
+      grid-template-columns: var(--offset) minmax(0, 1fr);
+      align-items: start;
+    }
+    .has-st .col {
+      margin-left: 0;
+    }
+    .has-st .st-slot {
+      position: sticky;
+      top: 2rem;
+      justify-self: end;
+      width: min(100%, 22rem);
+      margin: 0;
+      padding: 0 3rem 0 0;
+      border: 0;
     }
   }
 </style>

@@ -10,7 +10,9 @@ if (process.argv.includes("dev")) process.env.CLOUDFLARE_ENV ??= "dev";
 // https://astro.build/config
 export default defineConfig({
   site: "https://edwrdq.com",
-  adapter: cloudflare(),
+  // images (astro:assets) are resized + compressed at build with sharp and served as static files from the site.
+  // the adapter's default hands them to a cloudflare images binding instead, which this site doesn't have.
+  adapter: cloudflare({ imageService: "compile" }),
   integrations: [mdx()],
   markdown: {
     shikiConfig: { theme: "vitesse-black" },

@@ -1,0 +1,236 @@
+---
+// "playing while i wrote this". one song per post, from the post's `soundtrack` frontmatter.
+// nothing loads from youtube until the reader presses play: no script, no iframe, no thumbnail.
+// after that, the player (youtube-nocookie) has to stay visible and at least 200×200 (youtube api policy).
+import Label from "@edwrdq/ui/Label.astro";
+import PixelIcon from "@edwrdq/ui/PixelIcon.astro";
+
+interface Props {
+  videoId: string;
+  title: string;
+  artist: string;
+  /** seconds into the video to start from */
+  start?: number;
+  class?: string;
+}
+
+const { videoId, title, artist, start = 0, class: cls } = Astro.props;
+const song = `${title} — ${artist}`;
+const ytUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}${start ? `&t=${start}s` : ""}`;
+---
+
+<aside class:list={["st", cls]} data-st data-vid={videoId} data-start={start} aria-label="soundtrack">
+  <div class="row">
+    <button type="button" class="btn" aria-pressed="false" aria-label={`play ${song}`} data-st-btn>
+      <span class="ico ico-play"><PixelIcon name="play" size={16} /></span>
+      <span class="ico ico-pause"><PixelIcon name="pause" size={16} /></span>
+    </button>
+    <div class="meta">
+      <Label>PLAYING WHILE I WROTE THIS</Label>
+      <p class="song"><span class="t">{title}</span> <span class="a">— {artist}</span></p>
+      <p class="state" data-st-state aria-live="polite">plays from youtube</p>
+    </div>
+  </div>
+  <div class="player" data-st-box hidden>
+    <div data-st-mount></div>
+  </div>
+  <noscript><a class="nojs" href={ytUrl} rel="noopener" target="_blank">listen on youtube ↗</a></noscript>
+</aside>
+
+<style>
+  .st {
+    display: grid;
+    gap: 1rem;
+    font-size: var(--fs-small);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+  .btn {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--seam);
+    color: var(--bone);
+    cursor: pointer;
+    transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn:hover {
+    border-color: var(--dim-2);
+  }
+  .btn[aria-pressed="true"] {
+    border-color: var(--bone);
+  }
+  .btn[aria-busy="true"] {
+    color: var(--dim-2);
+  }
+  .ico {
+    display: inline-flex;
+  }
+  .ico-pause,
+  .btn[aria-pressed="true"] .ico-play {
+    display: none;
+  }
+  .btn[aria-pressed="true"] .ico-pause {
+    display: inline-flex;
+  }
+  .meta {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+  .song {
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .t {
+    color: var(--bone);
+  }
+  .a {
+    color: var(--dim-1);
+  }
+  .state {
+    color: var(--dim-3);
+    font-size: var(--fs-micro);
+  }
+  /* youtube's minimum: 200×200, never hidden once it exists */
+  .player {
+    width: 200px;
+    height: 200px;
+    border: 1px solid var(--seam);
+    background: var(--surface);
+  }
+  .player :global(iframe) {
+    display: block;
+    width: 200px;
+    height: 200px;
+    border: 0;
+  }
+  .nojs {
+    color: var(--dim-1);
+    border-bottom: 1px solid var(--dim-4);
+    justify-self: start;
+  }
+  .nojs:hover {
+    color: var(--bone);
+  }
+</style>
+
+<script>
+  // the youtube iframe api, loaded once, on the first press of any play button on the page
+  type YTPlayer = {
+    playVideo(): void;
+    pauseVideo(): void;
+    seekTo(s: number, allow: boolean): void;
+    getPlayerState(): number;
+  };
+  type YTNs = {
+    Player: new (el: HTMLElement, opts: Record<string, unknown>) => YTPlayer;
+    PlayerState: { ENDED: number; PLAYING: number; PAUSED: number; BUFFERING: number; CUED: number };
+  };
+  type W = Window & { YT?: YTNs; onYouTubeIframeAPIReady?: () => void };
+
+  let api: Promise<YTNs> | null = null;
+  function loadApi(): Promise<YTNs> {
+    const w = window as W;
+    if (w.YT?.Player) return Promise.resolve(w.YT);
+    api ??= new Promise((resolve, reject) => {
+      const prev = w.onYouTubeIframeAPIReady;
+      w.onYouTubeIframeAPIReady = () => {
+        prev?.();
+        resolve(w.YT!);
+      };
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      s.async = true;
+      s.onerror = () => {
+        api = null;
+        reject(new Error("youtube didn't load"));
+      };
+      document.head.append(s);
+    });
+    return api;
+  }
+
+  const all: { pause(): void }[] = [];
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-st]")) {
+    const btn = root.querySelector<HTMLButtonElement>("[data-st-btn]")!;
+    const state = root.querySelector<HTMLElement>("[data-st-state]")!;
+    const box = root.querySelector<HTMLElement>("[data-st-box]")!;
+    const mount = root.querySelector<HTMLElement>("[data-st-mount]")!;
+    const vid = root.dataset.vid!;
+    const start = Number(root.dataset.start) || 0;
+    const song = btn.getAttribute("aria-label")!.replace(/^play /, "");
+
+    let player: YTPlayer | null = null;
+    let S: YTNs["PlayerState"] | null = null;
+    let ended = false;
+    let ready = false;
+
+    const set = (playing: boolean, text: string) => {
+      btn.setAttribute("aria-pressed", String(playing));
+      btn.setAttribute("aria-label", `${playing ? "pause" : "play"} ${song}`);
+      btn.removeAttribute("aria-busy");
+      state.textContent = text;
+    };
+
+    all.push({ pause: () => player?.pauseVideo() });
+
+    async function first() {
+      btn.setAttribute("aria-busy", "true");
+      state.textContent = "loading…";
+      box.hidden = false;
+      try {
+        const YT = await loadApi();
+        S = YT.PlayerState;
+        player = new YT.Player(mount, {
+          host: "https://www.youtube-nocookie.com",
+          videoId: vid,
+          width: 200,
+          height: 200,
+          playerVars: { start, autoplay: 1, playsinline: 1, rel: 0 },
+          events: {
+            onReady: () => {
+              ready = true;
+              player!.playVideo();
+            },
+            onStateChange: (e: { data: number }) => {
+              if (e.data === S!.PLAYING) {
+                ended = false;
+                for (const o of all) if (o.pause !== pauseThis) o.pause();
+                set(true, "playing");
+              } else if (e.data === S!.PAUSED) set(false, "paused");
+              else if (e.data === S!.ENDED) {
+                ended = true;
+                set(false, "ended");
+              } else if (e.data === S!.BUFFERING) state.textContent = "loading…";
+              else if (e.data === S!.CUED) set(false, "press play");
+            },
+            onError: () => set(false, "youtube won't play this one here"),
+          },
+        });
+      } catch {
+        box.hidden = true;
+        set(false, "couldn't reach youtube");
+      }
+    }
+    const pauseThis = all[all.length - 1].pause;
+
+    btn.addEventListener("click", () => {
+      if (!player) {
+        if (!btn.hasAttribute("aria-busy")) first();
+        return;
+      }
+      if (!S || !ready) return;
+      if (player.getPlayerState() === S.PLAYING) return player.pauseVideo();
+      if (ended) player.seekTo(start, true);
+      player.playVideo();
+    });
+  }
+</script>

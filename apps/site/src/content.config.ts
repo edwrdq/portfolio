@@ -80,12 +80,37 @@ const projects = defineCollection({
 
 const blog = defineCollection({
   loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/blog" }),
-  schema: z.object({
+  schema: ({ image }) => z.object({
     title: z.string(),
     date: z.coerce.date(),
     summary: z.string(),
+    /** optional quiet caption under the title. shown on the post instead of the summary (summary still feeds /blog + rss). */
+    subtitle: z.string().optional(),
     tags: z.array(z.string()).default([]),
     draft: z.boolean().default(false),
+    /** optional "playing while i wrote this" song. nothing loads from youtube until the reader hits play. */
+    soundtrack: z
+      .object({
+        // "TODO…" = placeholder: the player stays hidden until a real id is in
+        youtubeId: z.union([
+          z.string().regex(/^[\w-]{11}$/, "youtube video id (the 11 characters after v=)"),
+          z.string().startsWith("TODO"),
+        ]),
+        title: z.string(),
+        artist: z.string(),
+        /** seconds into the video */
+        start: z.number().int().min(0).optional(),
+      })
+      .optional(),
+    /** the handwritten first draft, shown at the end of the post. path is relative to the post file,
+     *  e.g. "../../assets/images/posts/<slug>-draft.webp". resized at build; click opens the original. */
+    draftImage: z
+      .object({
+        src: image(),
+        alt: z.string(),
+        caption: z.string().optional(),
+      })
+      .optional(),
   }),
 });
 

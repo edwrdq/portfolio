@@ -4,6 +4,10 @@ date: 2026-11-23
 summary: the site is up. here's how it works.
 tags: [meta]
 draft: true
+soundtrack:
+  youtubeId: "a8kQFgp9Oy4"
+  title: "MEANT TO BE"
+  artist: "Tiffany Day & glaive"
 ---
 
 this is a draft, so it only shows up in dev. flip `draft` to `false` to publish.
